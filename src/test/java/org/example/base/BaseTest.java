@@ -15,20 +15,26 @@ public abstract class BaseTest {
     @BeforeMethod(alwaysRun = true)
     @Parameters("browser")
     public void setUp(@Optional String browserParam) {
-        // Prefer JVM -Dbrowser, then TestNG parameter, then config.properties.
-        String browser = System.getProperty("browser");
-        if (browser == null || browser.isBlank()) {
-            browser = (browserParam != null && !browserParam.isBlank())
-                    ? browserParam
-                    : ConfigReader.get("browser", "chrome");
-        }
-
-        DriverFactory.initDriver(browser);
-        DriverFactory.getDriver().get(ConfigReader.get("baseUrl"));
+        DriverFactory.initDriver(resolveBrowser(browserParam));
+        DriverFactory.getDriver().get(ConfigReader.getRequired("baseUrl"));
     }
 
     @AfterMethod(alwaysRun = true)
     public void tearDown() {
         DriverFactory.quitDriver();
+    }
+
+    /**
+     * Resolves browser with precedence: JVM {@code -Dbrowser}, TestNG parameter, then {@code config.properties}.
+     */
+    public static String resolveBrowser(String browserParam) {
+        String browser = System.getProperty("browser");
+        if (browser != null && !browser.isBlank()) {
+            return browser.trim();
+        }
+        if (browserParam != null && !browserParam.isBlank()) {
+            return browserParam.trim();
+        }
+        return ConfigReader.get("browser", "chrome");
     }
 }
