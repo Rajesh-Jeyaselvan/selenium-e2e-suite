@@ -2,6 +2,7 @@
 <suite name="SauceDemo POM Suite" parallel="methods" thread-count="2">
     <listeners>
         <listener class-name="org.example.listeners.TestListener"/>
+        <listener class-name="org.example.listeners.RetryAnnotationTransformer"/>
     </listeners>
 
     <test name="E2E Regression Tests">

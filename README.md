@@ -6,90 +6,100 @@ A modular, thread-safe UI test automation framework built with **Java 17**, **Se
 
 ## Tech Stack
 - **Language:** Java 17
-- **Browser Automation:** Selenium Java `4.22.0` (with built-in Selenium Manager)
+- **Browser Automation:** Selenium Java `4.22.0` (with built-in Selenium Manager & optional `RemoteWebDriver` Grid support)
 - **Test Runner:** TestNG `7.10.2`
-- **Reporting:** Allure Reports (`allure-testng` + `allure-maven`)
+- **Reporting:** Allure Reports (`allure-testng` + `allure-maven` + `@Step` / `@Epic` / `@Feature` / `@Story` + `environment.properties`)
 - **Build Tool:** Maven (Surefire `3.2.5`)
+- **CI/CD:** GitHub Actions (`.github/workflows/ci.yml`)
 - **Logging:** SLF4J Simple
 
 ---
 
 ## Key Features
-- **Thread-Safe Parallel Execution:** Uses `ThreadLocal<WebDriver>` in `DriverFactory` with TestNG `parallel="methods"` (`thread-count="2"`).
-- **Cross-Browser & Headless Support:** Supports `chrome`, `edge`, and `firefox`, configurable via `config.properties`, `testng.xml` parameters, or Maven CLI flags (`-Dbrowser=... -Dheadless=true`).
-- **Centralized Explicit Waits:** `BasePage` encapsulates `WebDriverWait` (visibility, clickability, dropdown selection, URL checks) with `implicitlyWait` set to `0` to keep wait behavior deterministic.
-- **Fluent Page Objects:** Page actions return the next Page Object (e.g., `LoginPage.loginAs(...)` → `InventoryPage` → `CartPage` → `CheckoutPage`) for readable E2E flows.
-- **Data-Driven Testing:** Uses TestNG `@DataProvider` (with `parallel = true`) for locked-out, invalid, and missing-credential login scenarios.
-- **Automatic Failure Screenshots & Allure Reporting:** `TestListener` (`ITestListener`, `ISuiteListener`) clears previous `target/allure-results/` at the start of every suite run, logs lifecycle events, saves PNG screenshots to `target/screenshots/`, and attaches failure screenshots directly to the Allure report.
+- **Thread-Safe Parallel Execution:** Uses `ThreadLocal<WebDriver>` in `DriverFactory` with `try/finally` cleanup and TestNG `parallel="methods"` (`thread-count="2"`).
+- **Cross-Browser, Headless & Remote Grid Support:** Supports `chrome`, `edge`, and `firefox`, headless mode (`-Dheadless=true`), and Selenium Grid (`-DremoteUrl=http://host:4444/wd/hub`).
+- **Centralized Explicit Waits:** `BasePage` encapsulates `WebDriverWait` (visibility, invisibility, clickability, dropdown selection, URL checks) with `implicitlyWait` set to `0` for deterministic timeouts.
+- **Complete Fluent Page Objects:** `LoginPage` → `InventoryPage` ↔ `ProductDetailsPage` → `CartPage` → `CheckoutPage` → `CheckoutOverviewPage` → `CheckoutCompletePage`, annotated with Allure `@Step` descriptions.
+- **Automatic Retry Mechanism:** `RetryAnalyzer` + `RetryAnnotationTransformer` automatically retry transient failures (configurable via `-DretryCount=1`).
+- **Centralized Test Data & Groups:** `TestData` removes hardcoded magic strings from tests; TestNG groups (`smoke`, `regression`, `negative`) support targeted runs (`-Dgroups=smoke`).
+- **Automatic Failure Screenshots & Allure Reporting:** `TestListener` (`ITestListener`, `ISuiteListener`) cleans previous `target/allure-results/` and `target/screenshots/` on suite start, writes `environment.properties`, logs lifecycle events, and attaches failure URLs and PNG screenshots to Allure.
 
 ---
 
 ## Automated Scenarios
-- **Login (`LoginTest`):** Valid login, locked-out/invalid/empty-username login (`@DataProvider`), and sidebar logout.
-- **Inventory (`InventoryTest`):** Product sorting by `Price (low to high)` with ascending price verification.
-- **Cart (`CartTest`):** Adding multiple products, verifying cart badge count, and removing an item from the cart.
-- **Checkout (`CheckoutTest`):** Full E2E order placement (`Thank you for your order!`) and missing customer field validation.
+- **Login (`LoginTest`):** Valid login, locked-out/invalid/empty-username/empty-password validation (`@DataProvider`), and sidebar logout.
+- **Inventory & Details (`InventoryTest`):** All 4 sort options (`Price low-high`, `Price high-low`, `Name A-Z`, `Name Z-A` via `@DataProvider`), plus `ProductDetailsPage` verification and add-to-cart flow.
+- **Cart (`CartTest`):** Adding multiple products, verifying cart badge count, removing an item, and `Continue Shopping` cart persistence.
+- **Checkout (`CheckoutTest`):** Full E2E order placement verifying `CheckoutOverviewPage` item list and `subtotal + tax = total`, `CheckoutCompletePage` confirmation + `Back Home`, and missing customer field validation (`@DataProvider` for First Name, Last Name, Postal Code).
 
 ---
 
 ## Project Structure
 ```text
+├── .github/workflows/ci.yml
 ├── pom.xml
 ├── testng.xml
 └── src
     ├── main/java/org/example
     │   ├── factory/
-    │   │   └── DriverFactory.java      # ThreadLocal WebDriver & browser/headless setup
+    │   │   └── DriverFactory.java          # ThreadLocal WebDriver, local & RemoteWebDriver setup
     │   ├── pages/
-    │   │   ├── BasePage.java           # Explicit waits & reusable UI actions
-    │   │   ├── LoginPage.java          # Login page locators & fluent actions
-    │   │   ├── InventoryPage.java      # Product catalog, sorting, cart badge & logout
-    │   │   ├── CartPage.java           # Cart verification, removal & checkout navigation
-    │   │   └── CheckoutPage.java       # Customer info, order finish & confirmation
+    │   │   ├── BasePage.java               # Explicit waits, shared helpers & slug builder
+    │   │   ├── LoginPage.java              # Login page locators & fluent actions
+    │   │   ├── InventoryPage.java          # Product catalog, SortOption enum, cart badge & menu
+    │   │   ├── ProductDetailsPage.java     # Individual product view & cart actions
+    │   │   ├── CartPage.java               # Cart verification, removal & checkout navigation
+    │   │   ├── CheckoutPage.java           # Checkout step one (customer info & validation)
+    │   │   ├── CheckoutOverviewPage.java   # Checkout step two (items, subtotal, tax, total)
+    │   │   └── CheckoutCompletePage.java   # Order confirmation & back home
     │   └── utils/
-    │       ├── ConfigReader.java       # Properties loader with -D system overrides
-    │       └── ScreenshotUtils.java    # Failure screenshot capture to target/screenshots/
+    │       ├── ConfigReader.java           # Properties loader with -D system overrides
+    │       └── ScreenshotUtils.java        # Failure screenshot capture to target/screenshots/
     └── test
         ├── java/org/example
         │   ├── base/
-        │   │   └── BaseTest.java       # @BeforeMethod / @AfterMethod lifecycle
+        │   │   └── BaseTest.java           # @BeforeMethod / @AfterMethod lifecycle
         │   ├── listeners/
-        │   │   └── TestListener.java   # TestNG listener for logging & screenshots
+        │   │   ├── RetryAnalyzer.java              # Configurable test retry analyzer
+        │   │   ├── RetryAnnotationTransformer.java # Global retry wiring
+        │   │   └── TestListener.java               # Logging, Allure environment & failure screenshots
+        │   ├── testdata/
+        │   │   └── TestData.java           # Centralized test credentials, products & customer data
         │   └── tests/
-        │       ├── LoginTest.java      # Auth & logout scenarios
-        │       ├── InventoryTest.java  # Product sorting scenario
-        │       ├── CartTest.java       # Cart add/remove scenario
-        │       └── CheckoutTest.java   # E2E checkout & validation scenarios
+        │       ├── LoginTest.java          # Auth & logout scenarios
+        │       ├── InventoryTest.java      # Sorting & product details scenarios
+        │       ├── CartTest.java           # Cart add/remove & continue shopping scenarios
+        │       └── CheckoutTest.java       # E2E checkout, price math & validation scenarios
         └── resources/
-            └── config.properties       # Default baseUrl, browser, headless, timeout
+            ├── allure.properties
+            └── config.properties           # Default baseUrl, browser, headless, timeouts, retryCount
 ```
 
 ---
 
 ## How to Run
 
-### Run with Default Config (`config.properties`)
+### Run Full Suite (`config.properties` defaults)
 ```bash
 mvn test
 ```
 
-### Run Headless or Override Browser via CLI
+### Run Headless, Override Browser, or Filter by Group
 ```bash
 # Chrome headless
 mvn test -Dbrowser=chrome -Dheadless=true
 
-# Edge headless
-mvn test -Dbrowser=edge -Dheadless=true
+# Run only smoke tests
+mvn test -Dgroups=smoke -Dheadless=true
 
-# Firefox
-mvn test -Dbrowser=firefox
+# Edge headless with 2 retries
+mvn test -Dbrowser=edge -Dheadless=true -DretryCount=2
+
+# Selenium Grid remote execution
+mvn test -Dbrowser=chrome -Dheadless=true -DremoteUrl=http://localhost:4444/wd/hub
 ```
 
-### Run from IntelliJ IDEA
-Right-click `testng.xml` or any class under `src/test/java/org/example/tests/` and select **Run**.
-
 ### Generate & View Allure Report
-Previous results in `target/allure-results/` are automatically cleared at the start of each run:
 ```bash
 # Generate static HTML report in target/allure-report/
 mvn allure:report
@@ -97,11 +107,3 @@ mvn allure:report
 # Generate and open interactive report in your browser
 mvn allure:serve
 ```
-
----
-
-## Architecture & Interview Highlights
-- **Why `ThreadLocal<WebDriver>`?** Isolates each test thread's `WebDriver` instance so parallel TestNG methods never collide on the same browser session.
-- **Why `implicitlyWait(Duration.ZERO)` with `WebDriverWait`?** Mixing implicit and explicit waits causes unpredictable wait times; keeping implicit wait at `0` makes explicit wait timeouts deterministic.
-- **Why `ITestListener` for screenshots?** Decouples failure handling from test assertions—any test failure automatically captures a timestamped screenshot without duplicating `try/catch` blocks in tests.
-- **Why system-property overrides in `ConfigReader`?** Allows CI/CD pipelines (GitHub Actions, Jenkins) to switch browsers or enable headless mode via `-D` flags without modifying tracked config files.

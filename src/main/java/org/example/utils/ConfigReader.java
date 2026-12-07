@@ -46,11 +46,29 @@ public final class ConfigReader {
     }
 
     /**
+     * Returns a required configuration value, throwing {@link IllegalStateException} if missing or blank.
+     */
+    public static String getRequired(String key) {
+        String value = get(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("Missing required configuration key: " + key);
+        }
+        return value;
+    }
+
+    /**
      * Returns an integer configuration value, or {@code defaultValue} if missing.
      */
     public static int getInt(String key, int defaultValue) {
         String value = get(key);
-        return (value == null || value.isBlank()) ? defaultValue : Integer.parseInt(value);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid integer value for config key '" + key + "': " + value, e);
+        }
     }
 
     /**

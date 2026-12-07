@@ -1,7 +1,7 @@
 package org.example.pages;
 
+import io.qameta.allure.Step;
 import org.openqa.selenium.By;
-import org.openqa.selenium.WebElement;
 
 import java.util.List;
 
@@ -16,25 +16,33 @@ public class CartPage extends BasePage {
     private final By continueShoppingButton = By.id("continue-shopping");
 
     public int getCartItemCount() {
-        return driver.findElements(cartItems).size();
+        return findElements(cartItems).size();
+    }
+
+    public List<String> getCartItemNames() {
+        return getTexts(itemNames);
     }
 
     public boolean isProductInCart(String productName) {
-        List<WebElement> names = driver.findElements(itemNames);
-        return names.stream().anyMatch(el -> el.getText().trim().equals(productName));
+        return getCartItemNames().contains(productName);
     }
 
+    @Step("Remove product '{productName}' from cart")
     public CartPage removeProduct(String productName) {
-        String slug = productName.toLowerCase().replace(" ", "-");
-        click(By.cssSelector("[data-test='remove-" + slug + "']"));
+        By removeButton = By.cssSelector("[data-test='remove-" + toSlug(productName) + "']");
+        click(removeButton);
+        waitForInvisibility(removeButton);
         return this;
     }
 
+    @Step("Continue shopping from cart")
     public InventoryPage continueShopping() {
         click(continueShoppingButton);
+        waitForUrlContains("inventory.html");
         return new InventoryPage();
     }
 
+    @Step("Proceed to checkout")
     public CheckoutPage proceedToCheckout() {
         click(checkoutButton);
         waitForUrlContains("checkout-step-one.html");
